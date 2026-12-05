@@ -72,8 +72,8 @@ class TrajectoryData:
             raise ValueError("measurements must have shape [N, T, M]")
         if beacons.ndim != 2 or beacons.shape[-1] != 2:
             raise ValueError("beacons must have shape [M, 2]")
-        if beacons.shape[0] < 3:
-            raise ValueError("at least three beacons are required for 2-D ranging")
+        if beacons.shape[0] < 1:
+            raise ValueError("at least one beacon is required for ranging")
         if controls.shape[0] != states.shape[0] or controls.shape[0] != measurements.shape[0]:
             raise ValueError("controls, measurements and states must have the same N")
         if states.shape[1] < 2:

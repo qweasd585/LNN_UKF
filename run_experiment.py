@@ -26,6 +26,8 @@ from lnn_ukf.experiment import ExperimentConfig, run_experiment
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="LNN+UKF underwater-localisation benchmark")
     parser.add_argument("--data", type=str, default=None, help="NPZ data with controls, measurements, states, beacons, optional dt")
+    parser.add_argument("--test-trajectory-index", type=int, choices=range(4), default=None,
+                        help="four-trajectory leave-one-out test index; next trajectory is validation")
     parser.add_argument("--output", type=str, default="results", help="directory for tables, figures, checkpoints, and report")
     parser.add_argument("--fast", action="store_true", help="small synthetic configuration for a quick CPU run")
     parser.add_argument("--seeds", type=int, nargs="+", default=None, help="training random seeds, e.g. --seeds 1 2 3 4 5")
@@ -47,6 +49,7 @@ def main() -> None:
     arguments = parse_args()
     config = ExperimentConfig.fast(arguments.output) if arguments.fast else ExperimentConfig(output_dir=arguments.output)
     changes: dict[str, object] = {"data_path": arguments.data, "device": arguments.device}
+    changes["test_trajectory_index"] = arguments.test_trajectory_index
     if arguments.seeds is not None:
         changes["seeds"] = tuple(arguments.seeds)
     for argument_name, field_name in (

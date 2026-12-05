@@ -57,6 +57,7 @@ class ExperimentConfig:
     data_path: str | None = None
     seeds: tuple[int, ...] = (7,)
     data_seed: int = 101
+    test_trajectory_index: int | None = None
     synthetic_trajectories: int = 72
     synthetic_steps: int = 72
     hidden_dim: int = 8
@@ -419,7 +420,8 @@ def _interpretability_outputs(
         readout_input_correlation,
         output_directory / "readout_input_spearman_six.png",
     )
-    heatmap_similarity = readout_heatmap_combination_similarity(readout_input_correlation)
+    heatmap_similarity = (readout_heatmap_combination_similarity(readout_input_correlation)
+                          if selected_count >= 2 else pd.DataFrame())
     plot_noise_adaptation(
         prediction["process_covariances"],
         prediction["measurement_covariances"],
@@ -449,7 +451,17 @@ def _run_single_seed(
     output_directory: Path,
 ) -> SeedRun:
     set_reproducible_seed(seed)
-    splits = split_by_trajectory(source_data, seed=config.data_seed)
+    if config.test_trajectory_index is None:
+        splits = split_by_trajectory(source_data, seed=config.data_seed)
+    else:
+        test_index = config.test_trajectory_index
+        if source_data.n_trajectories != 4 or test_index not in range(4):
+            raise ValueError("leave-one-out requires four trajectories and test index 0..3")
+        validation_index = (test_index + 1) % 4
+        train_indices = [i for i in range(4) if i not in (test_index, validation_index)]
+        splits = {"train": source_data.take(train_indices),
+                  "validation": source_data.take([validation_index]),
+                  "test": source_data.take([test_index])}
     train_data, validation_data, test_data = splits["train"], splits["validation"], splits["test"]
     seed_directory = output_directory / f"seed_{seed}"
     model_directory = seed_directory / "models"

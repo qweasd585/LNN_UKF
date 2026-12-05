@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import numpy as np
+import subprocess
+import sys
+from pathlib import Path
 
 from lnn_ukf.data import (
     load_npz_dataset,
@@ -8,6 +11,19 @@ from lnn_ukf.data import (
     save_npz_dataset,
     split_by_trajectory,
 )
+
+
+def test_sparse_adapter_uses_velocity_not_true_displacement(tmp_path):
+    source = tmp_path / "auv.csv"
+    source.write_text("Time,Vx,Vy,delay,x,y,dx,dy\n0,1,2,5,3,4,0,0\n20,4,5,6,100,200,97,196\n")
+    output = tmp_path / "data.npz"
+    converter = Path(__file__).resolve().parents[1] / "tools" / "convert_auv_sparse.py"
+    subprocess.run([sys.executable, str(converter), str(source), "--output", str(output),
+                    "--delay-to-metres", "1", "--velocity-timing", "start"], check=True)
+    dataset = load_npz_dataset(output)
+    np.testing.assert_allclose(dataset.controls[0, 0], [20, 40])
+    np.testing.assert_allclose(dataset.measurements[0, :, 0], [5, 6])
+    np.testing.assert_allclose(dataset.beacons, [[0, 0]])
 
 
 def test_synthetic_data_contract_and_round_trip(tmp_path) -> None:

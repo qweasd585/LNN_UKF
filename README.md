@@ -65,6 +65,17 @@ python -m venv .venv
 
 ## 接入 LNN_Lack 数据
 
+### 四个 AUV 稀疏数据文件
+
+四份 CSV 依次按 AUV1 至 AUV4 的顺序传给转换脚本。`delay` 已确认为到原点的距离（米），`Vx,Vy` 是瞬时速度（米/秒），以区间起点速度乘间隔近似名义位移；`x,y` 用作监督真值，不使用 `dx,dy` 作为输入。示例：
+
+```bash
+python tools/convert_auv_sparse.py AUV1_Sparse.csv AUV2_Sparse.csv AUV3_Sparse.csv AUV4_Sparse.csv --output results/auv_sparse/auv_sparse.npz --delay-to-metres 1 --velocity-timing start
+python run_experiment.py --data results/auv_sparse/auv_sparse.npz --output results/auv_sparse/fold_1 --test-trajectory-index 0 --threads 2
+```
+
+分别设置 `--test-trajectory-index` 为 0、1、2、3 运行四折；每折下一编号为验证，其余两个为训练。每折测试轨迹只有一条，因此不会计算跨轨迹热图相似性。每次使用真值起始位置初始化；这是已知初始位置的实验假设。单个原点距离无法在单个时刻唯一确定二维位置，结果依赖速度和初始位置。直接网络不接收测距，而滤波方法接收测距；比较时应保留这个区别。只有四条轨迹，结果不足以支持可靠泛化结论。
+
 为了避免猜测旧工程的列顺序，真实数据使用显式的 NPZ 契约：
 
 | 键 | 形状 | 含义 |
