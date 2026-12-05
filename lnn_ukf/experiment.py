@@ -58,6 +58,10 @@ class ExperimentConfig:
     seeds: tuple[int, ...] = (7,)
     data_seed: int = 101
     test_trajectory_index: int | None = None
+    temporal_trajectory_index: int | None = None
+    train_fraction: float = 0.60
+    validation_fraction: float = 0.20
+    train_all_epochs: bool = False
     synthetic_trajectories: int = 72
     synthetic_steps: int = 72
     hidden_dim: int = 8
@@ -178,7 +182,7 @@ def _training_config(config: ExperimentConfig, epochs: int) -> TrainingConfig:
         epochs=epochs,
         batch_size=config.batch_size,
         learning_rate=config.learning_rate,
-        patience=max(3, min(8, epochs // 2)),
+        patience=epochs + 1 if config.train_all_epochs else max(3, min(8, epochs // 2)),
         device=config.device,
     )
 
@@ -209,6 +213,8 @@ def _direct_models(
         if config.save_models:
             model_directory.mkdir(parents=True, exist_ok=True)
             torch.save(model.state_dict(), model_directory / f"{display_name.lower()}.pt")
+            (model_directory / f"{display_name.lower()}_history.json").write_text(
+                json.dumps(histories[display_name], indent=2), encoding="utf-8")
     return predictions, parameters, histories
 
 
@@ -241,6 +247,7 @@ def _full_lnn_ukf(
             {"state_dict": model.state_dict(), "model_config": asdict(resolved_config)},
             model_directory / "lnn_ukf.pt",
         )
+        (model_directory / "lnn_ukf_history.json").write_text(json.dumps(history_dict, indent=2), encoding="utf-8")
     return model, prediction, history_dict
 
 
@@ -451,7 +458,23 @@ def _run_single_seed(
     output_directory: Path,
 ) -> SeedRun:
     set_reproducible_seed(seed)
-    if config.test_trajectory_index is None:
+    if config.temporal_trajectory_index is not None:
+        index = config.temporal_trajectory_index
+        if not 0 <= index < source_data.n_trajectories:
+            raise ValueError("temporal trajectory index is out of range")
+        n = source_data.n_steps
+        train_end = int(n * config.train_fraction)
+        val_end = train_end + int(n * config.validation_fraction)
+        if min(train_end, val_end - train_end, n - val_end) < 2:
+            raise ValueError("temporal split must contain at least two observations per segment")
+        def segment(start: int, end: int) -> TrajectoryData:
+            return TrajectoryData(controls=source_data.controls[index:index+1, start:end-1],
+                                  measurements=source_data.measurements[index:index+1, start:end],
+                                  states=source_data.states[index:index+1, start:end],
+                                  beacons=source_data.beacons, dt=source_data.dt)
+        splits = {"train": segment(0, train_end), "validation": segment(train_end, val_end),
+                  "test": segment(val_end, n)}
+    elif config.test_trajectory_index is None:
         splits = split_by_trajectory(source_data, seed=config.data_seed)
     else:
         test_index = config.test_trajectory_index
@@ -578,6 +601,11 @@ def _write_report(
 
     summary_table = markdown_table(summary.pivot(index="model", columns="metric", values="mean").round(4))
     ablation_table = markdown_table(ablation_summary.pivot(index="model", columns="metric", values="mean").round(4))
+    split_description = ("Each AUV is split chronologically into 60% train, 20% validation, and 20% test; "
+                         "each segment starts from its own true initial position."
+                         if config.temporal_trajectory_index is not None else
+                         "Split by complete trajectory, using training trajectories for learned weights "
+                         "and validation trajectories for classical-filter Q/R tuning.")
     text = f"""# LNN+UKF experiment report
 
 Data source: **{source_description}**.
@@ -599,8 +627,7 @@ through a documented preprocessing step.
 
 ## Protocol
 
-- Split by complete trajectory, using only training trajectories for learned
-  weights and validation trajectories for classical-filter Q/R tuning.
+- {split_description}
 - All classical filters receive the same initial position, odometry controls,
   beacon geometry, and acoustic ranges.  Direct LNN/LSTM/CTGRU/CTRNN models
   receive the same odometry and initial position in the open-loop task.

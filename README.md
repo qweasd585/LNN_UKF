@@ -76,6 +76,14 @@ python run_experiment.py --data results/auv_sparse/auv_sparse.npz --output resul
 
 分别设置 `--test-trajectory-index` 为 0、1、2、3 运行四折；每折下一编号为验证，其余两个为训练。每折测试轨迹只有一条，因此不会计算跨轨迹热图相似性。每次使用真值起始位置初始化；这是已知初始位置的实验假设。单个原点距离无法在单个时刻唯一确定二维位置，结果依赖速度和初始位置。直接网络不接收测距，而滤波方法接收测距；比较时应保留这个区别。只有四条轨迹，结果不足以支持可靠泛化结论。
 
+同一 AUV 按时间划分实验：依次设置 `--temporal-trajectory-index` 为 0、1、2、3，每个 AUV 独立训练。默认前 60% 时间点训练、接下来的 20% 验证、最后 20% 测试，各段不重叠。段与段之间的位移不用于训练或评估，验证段和测试段各自使用其首个真值位置重新初始化，因此这不是从训练段连续运行的在线定位。
+
+```bash
+python run_experiment.py --data results/auv_sparse/auv_sparse.npz --output results/auv_temporal_100/auv_1 --temporal-trajectory-index 0 --epochs 100 --ablation-epochs 100 --train-all-epochs --hidden-dim 4 --batch-size 1 --threads 2
+```
+
+`--train-all-epochs` 确保不提前停止，训练 100 轮后仍按验证损失恢复最佳权重；各模型训练记录位于 `seed_7/models/`。每个 AUV 每个测试集只有一条轨迹，不应将单样本 bootstrap 区间视为有意义的置信区间。
+
 为了避免猜测旧工程的列顺序，真实数据使用显式的 NPZ 契约：
 
 | 键 | 形状 | 含义 |
