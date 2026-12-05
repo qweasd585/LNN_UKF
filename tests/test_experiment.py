@@ -1,13 +1,22 @@
 from __future__ import annotations
 
+import pytest
+
 from lnn_ukf.experiment import ExperimentConfig, run_experiment
+from lnn_ukf.data import make_synthetic_underwater_data, save_npz_dataset
+
+
+def test_missing_real_data_never_falls_back_to_generated_data(tmp_path):
+    with pytest.raises(ValueError, match="AUV data is required"):
+        run_experiment(ExperimentConfig(output_dir=str(tmp_path / "results")))
 
 
 def test_tiny_end_to_end_experiment_writes_auditable_artifacts(tmp_path) -> None:
+    data_path = save_npz_dataset(make_synthetic_underwater_data(n_trajectories=4, n_steps=12), tmp_path / "fixture.npz")
     config = ExperimentConfig(
         output_dir=str(tmp_path / "results"),
-        synthetic_trajectories=12,
-        synthetic_steps=12,
+        data_path=str(data_path),
+        temporal_trajectory_index=0,
         hidden_dim=4,
         epochs=1,
         ablation_epochs=1,

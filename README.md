@@ -4,7 +4,7 @@
 
 这是依据 `LNN.docx` 实现的可运行研究代码。它将 LNN 的内部连续状态作为 UKF 的状态空间，用 Sigma 点传播非线性液态动力学，再用声学测距量测更新外部位置与内部协方差。代码还包含 UKF、CKF、EKF、LNN（无 UKF）、LSTM、CTGRU 和 CTRNN 的统一比较，消融、置信度校准和可解释性实验。
 
-当前工作区没有挂载 `LNN_Lack` 文件夹，也没有真实数据文件。因此仓库内置了可复现的合成水下场景，用来验证算法、输出路径和图表。合成结果会在报告中明确标记，不能作为真实 AUV 试验结论。真实数据接入格式见下文“接入 LNN_Lack 数据”。
+当前实验只读取用户提供的 AUV1～AUV4 数据；缺少数据文件时程序会报错，不会自动生成合成数据。请使用 `run_in_pycharm.py` 依次训练四个 AUV。
 
 ## 模型对应文档的方式
 
@@ -38,30 +38,14 @@ R_t=L_{R,t}L_{R,t}^\top+\epsilon I.
 
 ## 安装与运行
 
-支持 Python 3.8 及以上；Python 3.8 使用 `requirements.txt` 中的兼容版本。CPU PyTorch 的安装方式取决于平台；以下命令适用于官方 CPU wheel 源：
+支持 Python 3.8 及以上；Python 3.8 使用 `requirements.txt` 中的兼容版本。选择 PyCharm 项目的解释器后，在 Terminal 运行：
 
 ```bash
-python -m venv .venv
-.venv/bin/pip install --only-binary=:all: --index-url https://download.pytorch.org/whl/cpu torch
-.venv/bin/pip install numpy scipy pandas matplotlib pytest
-.venv/bin/python -m pytest -q
+python -m pip install -r requirements.txt
+python run_in_pycharm.py
 ```
 
-快速端到端验证（包含比较、四项 LNN+UKF 消融、图表与数据表）：
-
-```bash
-.venv/bin/python run_experiment.py --fast --threads 4 --output results/synthetic_fast
-```
-
-较完整的合成实验可增加轮数和随机种子：
-
-```bash
-.venv/bin/python run_experiment.py \
-  --epochs 30 --ablation-epochs 18 --seeds 1 2 3 4 5 \
-  --threads 4 --output results/synthetic_multiseed
-```
-
-执行结束后，`REPORT.md` 只汇总本次实际产生的数值；`metrics_summary.csv` 与 `ablation_metrics_summary.csv` 提供每航迹 bootstrap 95% CI；`figures/` 保存轨迹、误差、校准、液态时间常数和内部节点贡献图。`trajectory_comparison_six.png` 使用六条局部裁切轨迹叠加全部模型，不纳入远处锚点；`tau_true_displacement_six.png` 比较六条轨迹的 tau 向量模值和每步真实位移模值。若要在 Excel 中修改字体或颜色，请使用 `tools/csv_to_xlsx.py` 批量转换 CSV，而不要把格式化结果当作算法输出的一部分提交。
+结果位于 `results/auv_real_temporal/AUV1` 至 `AUV4`。每个目录只包含对应 AUV 测试段的预测和图表；图标题显示实际 AUV 编号。文件名中的 `six` 为旧文件名，当前每张图仅显示一条测试轨迹。每个测试集只有一条轨迹，单样本 bootstrap 区间不具统计解释意义。
 
 ## 接入 LNN_Lack 数据
 
@@ -69,12 +53,7 @@ python -m venv .venv
 
 四份 CSV 依次按 AUV1 至 AUV4 的顺序传给转换脚本。`delay` 已确认为到原点的距离（米），`Vx,Vy` 是瞬时速度（米/秒），以区间起点速度乘间隔近似名义位移；`x,y` 用作监督真值，不使用 `dx,dy` 作为输入。示例：
 
-```bash
-python tools/convert_auv_sparse.py AUV1_Sparse.csv AUV2_Sparse.csv AUV3_Sparse.csv AUV4_Sparse.csv --output results/auv_sparse/auv_sparse.npz --delay-to-metres 1 --velocity-timing start
-python run_experiment.py --data results/auv_sparse/auv_sparse.npz --output results/auv_sparse/fold_1 --test-trajectory-index 0 --threads 2
-```
-
-分别设置 `--test-trajectory-index` 为 0、1、2、3 运行四折；每折下一编号为验证，其余两个为训练。每折测试轨迹只有一条，因此不会计算跨轨迹热图相似性。每次使用真值起始位置初始化；这是已知初始位置的实验假设。单个原点距离无法在单个时刻唯一确定二维位置，结果依赖速度和初始位置。直接网络不接收测距，而滤波方法接收测距；比较时应保留这个区别。只有四条轨迹，结果不足以支持可靠泛化结论。
+将四份 CSV 放入 `data/`，运行 `run_in_pycharm.py`。每次使用真值起始位置初始化；这是已知初始位置的实验假设。单个原点距离无法在单个时刻唯一确定二维位置，结果依赖速度和初始位置。直接网络不接收测距，而滤波方法接收测距；比较时应保留这个区别。
 
 同一 AUV 按时间划分实验：依次设置 `--temporal-trajectory-index` 为 0、1、2、3，每个 AUV 独立训练。默认前 60% 时间点训练、接下来的 20% 验证、最后 20% 测试，各段不重叠。段与段之间的位移不用于训练或评估，验证段和测试段各自使用其首个真值位置重新初始化，因此这不是从训练段连续运行的在线定位。
 
@@ -91,7 +70,7 @@ python run_experiment.py --data results/auv_sparse/auv_sparse.npz --output resul
 | 键 | 形状 | 含义 |
 | --- | --- | --- |
 | `controls` | `[N, T-1, 2]` | 已知名义平面位移，如 DVL/INS 里程计积分 |
-| `measurements` | `[N, T, M]` | 到 (M\ge3) 个固定声学信标的距离；缺测为 `NaN` |
+| `measurements` | `[N, T, M]` | 到 (M\ge1) 个固定声学信标的距离；缺测为 `NaN` |
 | `states` | `[N, T, 2]` | 真值位置，仅用于训练/验证/离线评估 |
 | `beacons` | `[M, 2]` | 固定信标坐标 |
 | `dt` | 标量，可选 | 采样间隔，默认 1 秒 |
@@ -137,7 +116,7 @@ np.savez_compressed(
 
 运行器会生成以下可量化诊断，而不只展示轨迹图：
 
-1. **液态时间常数与真实每步位移**：对六条选中轨迹，计算 \(\|\tau_t\|_2\) 与
+1. **液态时间常数与真实每步位移**：对当前 AUV 的测试段，计算 \(\|\tau_t\|_2\) 与
    \[
    \|x^{true}_{t+1}-x^{true}_t\|_2.
    \]
@@ -146,7 +125,7 @@ np.savez_compressed(
    \[
    Ah_t+b=\sum_i c_i(t)+b.
    \]
-   对每条轨迹、每个单元的东向和北向贡献分量，分别与全部输入时间序列计算 Spearman 相关；两个序列使用相同的时间长度。结果在 `readout_input_spearman_by_trajectory.csv`，六轨迹热图为 `readout_input_spearman_six.png`。`readout_heatmap_similarity_combinations.csv` 列出六幅热图全部 57 个两至六轨迹组合：每项汇总组合内热图向量的两两余弦相似度和 Spearman 秩相关的均值、最小值与标准差。每幅图使用相同的 48 个“单元 × 东/北分量 × 输入”单元格；余弦保留符号和幅值模式，秩相关衡量各单元格相对强弱的一致性。
+   对当前 AUV、每个单元的东向和北向贡献分量，分别与全部输入时间序列计算 Spearman 相关；两个序列使用相同的时间长度。结果在 `readout_input_spearman_by_trajectory.csv`，热图为 `readout_input_spearman_six.png`。独立实验的每个测试集只有一条轨迹，因此不计算跨轨迹热图相似性。
 3. **协方差闭环与校准**：记录 (|AP_hA^\top-P_x\|_F/\|P_x\|_F)、最小特征值、NEES、NIS 和覆盖率。`lnn_ukf_calibration.png` 只展示实际运行产生的分布。
 4. **动态噪声是否有意义**：画出 `tr(Q_t)`、`tr(R_t)` 与新息范数，并报告二者与新息的 Spearman 相关；结果在 `adaptive_noise_diagnostics.png` 与 `noise_adaptation_correlation.csv`。
 

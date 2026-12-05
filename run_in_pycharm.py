@@ -31,7 +31,7 @@ def main():
                    check=True, cwd=ROOT)
     for number in AUV_NUMBERS:
         command = [sys.executable, str(ROOT / "run_experiment.py"),
-                   "--data", str(DATASET), "--output", str(ROOT / "results" / f"AUV{number}"),
+                   "--data", str(DATASET), "--output", str(ROOT / "results" / "auv_real_temporal" / f"AUV{number}"),
                    "--temporal-trajectory-index", str(number - 1),
                    "--epochs", str(EPOCHS), "--ablation-epochs", str(ABLATION_EPOCHS),
                    "--train-all-epochs", "--hidden-dim", str(HIDDEN_DIM),
@@ -39,7 +39,7 @@ def main():
                    "--threads", str(THREADS)]
         if not RUN_ABLATIONS:
             command.append("--no-ablations")
-        print(f"正在处理 AUV{number}，结果目录：results/AUV{number}", flush=True)
+        print(f"正在处理 AUV{number}，结果目录：results/auv_real_temporal/AUV{number}", flush=True)
         subprocess.run(command, check=True, cwd=ROOT)
 
 

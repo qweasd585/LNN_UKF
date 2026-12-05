@@ -821,6 +821,7 @@ def plot_trajectory_comparison_grid(
     path: str | Path,
     trajectory_indices: Sequence[int] | None = None,
     title: str = "Six-trajectory model comparison",
+    single_label: str | None = None,
 ) -> Path:
     """Plot all models for six locally cropped trajectories without beacons.
 
@@ -856,7 +857,8 @@ def plot_trajectory_comparison_grid(
         "CTRNN": "#17becf",
         "LNN+UKF": "#d62728",
     }
-    figure, axes = plt.subplots(2, 3, figsize=(13.0, 9.3))
+    figure, axes = (plt.subplots(1, 1, figsize=(8.0, 6.5), squeeze=False)
+                    if len(indices) == 1 else plt.subplots(2, 3, figsize=(13.0, 9.3)))
     axes_flat = axes.ravel()
     handles: list[plt.Line2D] = []
     labels: list[str] = []
@@ -900,12 +902,12 @@ def plot_trajectory_comparison_grid(
         axis.set_xlim(centre[0] - half_width, centre[0] + half_width)
         axis.set_ylim(centre[1] - half_width, centre[1] + half_width)
         axis.set_aspect("equal", adjustable="box")
-        axis.set_title(f"Trajectory {trajectory_index + 1}", fontsize=10)
+        axis.set_title(single_label if single_label and len(indices) == 1 else f"Trajectory {trajectory_index + 1}", fontsize=10)
         axis.grid(alpha=0.18, linewidth=0.7)
         axis.tick_params(labelsize=8)
         if panel % 3 == 0:
             axis.set_ylabel("North / m", fontsize=9)
-        if panel >= 3:
+        if panel >= 3 or len(indices) == 1:
             axis.set_xlabel("East / m", fontsize=9)
     for axis in axes_flat[len(indices) :]:
         axis.set_visible(False)
@@ -1098,6 +1100,7 @@ def plot_tau_true_displacement_grid(
     comparison: pd.DataFrame,
     path: str | Path,
     title: str = "Tau-vector norm and true step displacement",
+    single_label: str | None = None,
 ) -> Path:
     """Plot raw tau norms and raw true step-displacement norms for six paths."""
     required = {"trajectory_index", "time_index", "tau_vector_l2", "true_displacement_l2_m"}
@@ -1107,7 +1110,8 @@ def plot_tau_true_displacement_grid(
     if not trajectories or len(trajectories) > 6:
         raise ValueError("comparison must contain between one and six trajectories")
     output = _prepare_path(path)
-    figure, axes = plt.subplots(2, 3, figsize=(14.0, 8.0))
+    figure, axes = (plt.subplots(1, 1, figsize=(8.0, 5.5), squeeze=False)
+                    if len(trajectories) == 1 else plt.subplots(2, 3, figsize=(14.0, 8.0)))
     handles: list[object] = []
     for panel, trajectory_index in enumerate(trajectories):
         axis = axes.ravel()[panel]
@@ -1129,7 +1133,7 @@ def plot_tau_true_displacement_grid(
         )
         if panel == 0:
             handles = [tau_line, displacement_line]
-        axis.set_title(f"Trajectory {trajectory_index + 1}", fontsize=10)
+        axis.set_title(single_label if single_label and len(trajectories) == 1 else f"Trajectory {trajectory_index + 1}", fontsize=10)
         axis.set_xlabel("Time step")
         axis.set_ylabel(r"$\|\tau_t\|_2$", color="#d62728")
         displacement_axis.set_ylabel("True step displacement / m", color="#1f77b4")
@@ -1150,6 +1154,7 @@ def plot_readout_input_spearman_grid(
     correlations: pd.DataFrame,
     path: str | Path,
     title: str = "Signed readout contributions and inputs",
+    single_label: str | None = None,
 ) -> Path:
     """Show east/north contribution-input Spearman matrices for six paths."""
     required = {"trajectory_index", "hidden_unit", "output_component", "input_feature", "spearman_rho"}
@@ -1163,7 +1168,8 @@ def plot_readout_input_spearman_grid(
     row_order = [(unit, component) for unit in units for component in components]
     features = list(dict.fromkeys(correlations["input_feature"].astype(str)))
     output = _prepare_path(path)
-    figure, axes = plt.subplots(2, 3, figsize=(14.0, 9.0))
+    figure, axes = (plt.subplots(1, 1, figsize=(8.0, 6.5), squeeze=False)
+                    if len(trajectories) == 1 else plt.subplots(2, 3, figsize=(14.0, 9.0)))
     axes_flat = axes.ravel()
     image = None
     for panel, trajectory_index in enumerate(trajectories):
@@ -1180,7 +1186,7 @@ def plot_readout_input_spearman_grid(
             .to_numpy(dtype=float)
         )
         image = axis.imshow(matrix, cmap="coolwarm", vmin=-1.0, vmax=1.0, aspect="auto")
-        axis.set_title(f"Trajectory {trajectory_index + 1}", fontsize=10)
+        axis.set_title(single_label if single_label and len(trajectories) == 1 else f"Trajectory {trajectory_index + 1}", fontsize=10)
         axis.set_xticks(np.arange(len(features)), features, rotation=35, ha="right", fontsize=7)
         axis.set_yticks(np.arange(len(labels)), labels, fontsize=7)
         for row in range(matrix.shape[0]):

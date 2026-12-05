@@ -4,7 +4,7 @@
    如 PyTorch 安装失败，请按 https://pytorch.org/get-started/locally/ 选择适合电脑的安装命令。
 4. 从 GitHub 下载时请自行创建 data 文件夹并放入四个原始 CSV；单独交付的压缩包中包含 CSV。打开 run_in_pycharm.py，在顶部按需调整参数。
 5. 右键 run_in_pycharm.py，选择 Run 'run_in_pycharm'。它会转换数据并按顺序训练所选 AUV。
-6. 在 results/AUV1、results/AUV2 等目录查看报告、CSV、figures 和 seed_7/models。
+6. 在 results/auv_real_temporal/AUV1、AUV2、AUV3、AUV4 目录查看各自的报告、CSV、figures 和 seed_7/models。旧 results/synthetic_validation 是旧合成实验，不是本次结果。
 7. 训练中的曲线和数据位于 seed_7/models/training_curves；消融模型曲线位于 seed_7/models/ablations 对应子文件夹内。逐轮写入 CSV，第 1 轮、每 5 轮及训练结束时更新 PNG。LNN+UKF 训练损失包含额外正则项，验证损失只计算位置 MSE。
 
 每条轨迹前 60% 训练，中间 20% 验证，后 20% 测试。各段互不重叠，验证和测试各用该段的真值起点初始化；不是全程连续定位。每个网络训练满指定轮数后，恢复验证集最佳轮次的权重。单测试轨迹的置信区间没有统计意义。需要重新运行才能使参数修改生效。

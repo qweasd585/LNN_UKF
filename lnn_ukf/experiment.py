@@ -1,10 +1,7 @@
 """End-to-end benchmark, ablation, and interpretability experiment runner.
 
-The runner uses the same trajectory-level split for every model.  It produces
-numerical tables and figures from saved arrays; it does not manufacture claims
-about an unavailable real data set.  With no ``--data`` argument it creates a
-clearly labelled synthetic underwater benchmark so the full implementation can
-be executed and audited immediately.
+The runner reads the supplied AUV data and records results from its arrays.
+No synthetic data is generated when input data is missing.
 """
 
 from __future__ import annotations
@@ -35,7 +32,7 @@ from .analysis import (
     vector_feature_spearman_correlation,
     tau_true_displacement_comparison,
 )
-from .data import TrajectoryData, load_npz_dataset, make_synthetic_underwater_data, save_npz_dataset, split_by_trajectory
+from .data import TrajectoryData, load_npz_dataset, split_by_trajectory
 from .filters import FilterResult, run_classical_filter
 from .lnn_ukf import LNNUKF, LNNUKFConfig
 from .networks import RecurrentModelConfig, RecurrentPositionRegressor, count_trainable_parameters
@@ -64,8 +61,6 @@ class ExperimentConfig:
     train_fraction: float = 0.60
     validation_fraction: float = 0.20
     train_all_epochs: bool = False
-    synthetic_trajectories: int = 72
-    synthetic_steps: int = 72
     hidden_dim: int = 8
     epochs: int = 24
     ablation_epochs: int = 14
@@ -76,21 +71,6 @@ class ExperimentConfig:
     save_models: bool = True
     filter_q_candidates: tuple[float, ...] = (0.0025, 0.01, 0.025, 0.05, 0.10)
     filter_r_candidates: tuple[float, ...] = (0.04, 0.09, 0.16, 0.25, 0.49)
-
-    @classmethod
-    def fast(cls, output_dir: str = "results") -> "ExperimentConfig":
-        """Return a short smoke/illustration configuration for CPU execution."""
-        return cls(
-            output_dir=output_dir,
-            synthetic_trajectories=30,
-            synthetic_steps=40,
-            hidden_dim=4,
-            epochs=5,
-            ablation_epochs=3,
-            batch_size=6,
-            run_ablations=True,
-        )
-
 
 @dataclass
 class SeedRun:
@@ -108,14 +88,9 @@ class SeedRun:
 
 
 def _source_data(config: ExperimentConfig) -> tuple[TrajectoryData, str]:
-    if config.data_path is not None:
-        return load_npz_dataset(config.data_path), f"NPZ data: {Path(config.data_path).resolve()}"
-    data = make_synthetic_underwater_data(
-        n_trajectories=config.synthetic_trajectories,
-        n_steps=config.synthetic_steps,
-        seed=config.data_seed,
-    )
-    return data, "synthetic 2-D underwater range-localisation benchmark"
+    if config.data_path is None:
+        raise ValueError("AUV data is required: run run_in_pycharm.py or provide --data")
+    return load_npz_dataset(config.data_path), f"NPZ data: {Path(config.data_path).resolve()}"
 
 
 def _filter_mean_rmse(kind: str, data: TrajectoryData, q: float, r: float) -> float:
@@ -387,6 +362,7 @@ def _interpretability_outputs(
     prediction: Mapping[str, np.ndarray],
     test_data: TrajectoryData,
     output_directory: Path,
+    single_label: str | None = None,
 ) -> tuple[dict[str, pd.DataFrame], dict[str, float]]:
     """Record the requested tau/true-motion and readout diagnostics."""
     output_directory.mkdir(parents=True, exist_ok=True)
@@ -445,6 +421,7 @@ def _interpretability_outputs(
     plot_tau_true_displacement_grid(
         tau_true_displacement,
         output_directory / "tau_true_displacement_six.png",
+        single_label=single_label,
     )
     readout_input_correlation = readout_input_spearman_correlation(
         contributions[selected_indices],
@@ -457,6 +434,7 @@ def _interpretability_outputs(
     plot_readout_input_spearman_grid(
         readout_input_correlation,
         output_directory / "readout_input_spearman_six.png",
+        single_label=single_label,
     )
     heatmap_similarity = (readout_heatmap_combination_similarity(readout_input_correlation)
                           if selected_count >= 2 else pd.DataFrame())
@@ -479,6 +457,10 @@ def _interpretability_outputs(
         "heatmap_similarity": heatmap_similarity,
         "noise_correlation": noise_correlation,
     }
+    if single_label:
+        auv_name = single_label.split()[0]
+        for key in ("tau_true_displacement", "selected_trajectories", "readout_input_correlation"):
+            tables[key].insert(0, "auv", auv_name)
     return tables, diagnostics
 
 
@@ -491,8 +473,8 @@ def _run_single_seed(
     set_reproducible_seed(seed)
     if config.temporal_trajectory_index is not None:
         index = config.temporal_trajectory_index
-        if not 0 <= index < source_data.n_trajectories:
-            raise ValueError("temporal trajectory index is out of range")
+        if source_data.n_trajectories != 4 or not 0 <= index < 4:
+            raise ValueError("temporal AUV experiments require exactly four trajectories and index 0..3")
         n = source_data.n_steps
         train_end = int(n * config.train_fraction)
         val_end = train_end + int(n * config.validation_fraction)
@@ -537,6 +519,8 @@ def _run_single_seed(
     main_predictions = {**filter_predictions, **direct_predictions, "LNN+UKF": full_prediction["positions"]}
     metrics = per_trajectory_metrics(main_predictions, test_data.states)
     metrics.insert(0, "seed", seed)
+    if config.temporal_trajectory_index is not None:
+        metrics.insert(0, "auv", f"AUV{config.temporal_trajectory_index + 1}")
     parameter_counts = {"EKF": 0, "UKF": 0, "CKF": 0, **direct_parameter_counts, "LNN+UKF": count_trainable_parameters(full_model)}
     metrics["parameters"] = metrics["model"].map(parameter_counts).astype(int)
 
@@ -544,6 +528,8 @@ def _run_single_seed(
         full_prediction, base_config, train_data, validation_data, test_data, config, model_directory
     )
     ablation_metrics.insert(0, "seed", seed)
+    if config.temporal_trajectory_index is not None:
+        ablation_metrics.insert(0, "auv", f"AUV{config.temporal_trajectory_index + 1}")
 
     calibration_rows: list[dict[str, float | str | int]] = []
     for name in ("EKF", "UKF", "CKF"):
@@ -565,11 +551,15 @@ def _run_single_seed(
     # numerical tables and confidence intervals.
     if seed == config.seeds[0]:
         figures = output_directory / "figures"
+        single_label = (f"AUV{config.temporal_trajectory_index + 1} test segment"
+                        if config.temporal_trajectory_index is not None else None)
         plot_trajectory_comparison(test_data.states, main_predictions, figures / "trajectory_comparison.png", test_data.beacons)
         plot_trajectory_comparison_grid(
             test_data.states,
             main_predictions,
             figures / "trajectory_comparison_six.png",
+            title=(single_label + " model comparison") if single_label else "Trajectory model comparison",
+            single_label=single_label,
         )
         plot_metrics_table(metrics, figures / "metrics_comparison.png")
         full_nees = nees(full_prediction["positions"] - test_data.states, full_prediction["position_covariances"])
@@ -586,6 +576,7 @@ def _run_single_seed(
             full_prediction,
             test_data,
             figures,
+            single_label,
         )
         output_tables = {
             "tau_true_displacement_by_trajectory.csv": "tau_true_displacement",
@@ -641,12 +632,8 @@ def _write_report(
 
 Data source: **{source_description}**.
 
-The figures and tables in this directory are computed from the arrays produced
-by this run.  If the source is synthetic, they validate code paths and the
-experimental protocol only; they must not be reported as AUV field-data
-results.  A real run requires an NPZ file with `controls`, `measurements`,
-`states`, `beacons`, and optional `dt`, created from the user's LNN_Lack data
-through a documented preprocessing step.
+The figures and tables in this directory are computed from the data supplied
+to this run. Each selected AUV's test segment is reported separately.
 
 ## Main comparison
 
@@ -686,9 +673,6 @@ def run_experiment(config: ExperimentConfig) -> dict[str, Path]:
     output_directory = Path(config.output_dir).resolve()
     output_directory.mkdir(parents=True, exist_ok=True)
     source_data, source_description = _source_data(config)
-    if config.data_path is None:
-        save_npz_dataset(source_data, output_directory / "synthetic_dataset.npz")
-
     runs = [_run_single_seed(source_data, config, seed, output_directory) for seed in config.seeds]
     metrics = pd.concat([run.metrics for run in runs], ignore_index=True)
     ablation_metrics = pd.concat([run.ablation_metrics for run in runs], ignore_index=True)
