@@ -84,6 +84,7 @@ def train_direct_model(
     train_data: TrajectoryData,
     validation_data: TrajectoryData,
     config: TrainingConfig,
+    progress_callback: Callable[[TrainingHistory, bool], None] | None = None,
 ) -> TrainingHistory:
     """Train a direct LNN/LSTM/CTGRU/CTRNN on residual-position targets."""
     device = torch.device(config.device)
@@ -113,6 +114,8 @@ def train_direct_model(
         model.eval()
         validation_loss = direct_validation_loss(model, validation_data, config.device)
         history.validation_loss.append(validation_loss)
+        if progress_callback is not None:
+            progress_callback(history, False)
         if validation_loss < best_loss:
             best_loss = validation_loss
             best_state = copy.deepcopy(model.state_dict())
@@ -123,6 +126,8 @@ def train_direct_model(
             if stalled >= config.patience:
                 break
     _restore_best(model, best_state)
+    if progress_callback is not None:
+        progress_callback(history, True)
     return history
 
 
@@ -153,6 +158,7 @@ def train_lnn_ukf(
     train_data: TrajectoryData,
     validation_data: TrajectoryData,
     config: TrainingConfig,
+    progress_callback: Callable[[TrainingHistory, bool], None] | None = None,
 ) -> TrainingHistory:
     """Train the differentiable LNN+UKF end-to-end from trajectory positions.
 
@@ -192,6 +198,8 @@ def train_lnn_ukf(
         model.eval()
         validation_loss = lnn_ukf_validation_loss(model, validation_data, config.device)
         history.validation_loss.append(validation_loss)
+        if progress_callback is not None:
+            progress_callback(history, False)
         if validation_loss < best_loss:
             best_loss = validation_loss
             best_state = copy.deepcopy(model.state_dict())
@@ -202,6 +210,8 @@ def train_lnn_ukf(
             if stalled >= config.patience:
                 break
     _restore_best(model, best_state)
+    if progress_callback is not None:
+        progress_callback(history, True)
     return history
 
 

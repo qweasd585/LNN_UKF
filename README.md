@@ -38,7 +38,7 @@ R_t=L_{R,t}L_{R,t}^\top+\epsilon I.
 
 ## 安装与运行
 
-Python 3.10 以上即可。CPU PyTorch 的安装方式取决于平台；以下命令适用于官方 CPU wheel 源：
+支持 Python 3.8 及以上；Python 3.8 使用 `requirements.txt` 中的兼容版本。CPU PyTorch 的安装方式取决于平台；以下命令适用于官方 CPU wheel 源：
 
 ```bash
 python -m venv .venv
@@ -83,6 +83,8 @@ python run_experiment.py --data results/auv_sparse/auv_sparse.npz --output resul
 ```
 
 `--train-all-epochs` 确保不提前停止，训练 100 轮后仍按验证损失恢复最佳权重；各模型训练记录位于 `seed_7/models/`。每个 AUV 每个测试集只有一条轨迹，不应将单样本 bootstrap 区间视为有意义的置信区间。
+
+训练期间，每个模型在 `seed_7/models/training_curves/` 写入逐轮 CSV，首轮、每 5 轮及训练结束时更新同名 PNG；消融模型的曲线位于各自 `models/ablations/` 子目录。LNN+UKF 的训练目标包含位置 MSE、新息似然和协方差正则，而验证曲线仅为位置 MSE；两者数值不完全可直接比较。
 
 为了避免猜测旧工程的列顺序，真实数据使用显式的 NPZ 契约：
 

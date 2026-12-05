@@ -41,12 +41,14 @@ from .lnn_ukf import LNNUKF, LNNUKFConfig
 from .networks import RecurrentModelConfig, RecurrentPositionRegressor, count_trainable_parameters
 from .training import (
     TrainingConfig,
+    TrainingHistory,
     predict_direct,
     predict_lnn_ukf,
     set_reproducible_seed,
     train_direct_model,
     train_lnn_ukf,
 )
+import matplotlib.pyplot as plt
 
 
 @dataclass(frozen=True)
@@ -187,6 +189,33 @@ def _training_config(config: ExperimentConfig, epochs: int) -> TrainingConfig:
     )
 
 
+def _progress_callback(directory: Path, model_name: str, composite_loss: bool):
+    """Update per-epoch data and periodically render the training curves."""
+    directory.mkdir(parents=True, exist_ok=True)
+
+    def record(history: TrainingHistory, final: bool) -> None:
+        epoch = len(history.train_loss)
+        data = pd.DataFrame({"epoch": np.arange(1, epoch + 1),
+                             "train_loss": history.train_loss,
+                             "validation_position_mse": history.validation_loss})
+        data.to_csv(directory / (model_name + "_training.csv"), index=False)
+        if not final and epoch != 1 and epoch % 5:
+            return
+        figure, axis = plt.subplots(figsize=(8, 4.5), constrained_layout=True)
+        label = "Training objective (MSE + NLL + covariance)" if composite_loss else "Training position MSE"
+        axis.plot(data["epoch"], data["train_loss"], label=label, color="tab:blue")
+        axis.plot(data["epoch"], data["validation_position_mse"], label="Validation position MSE", color="tab:orange")
+        if final and history.best_epoch >= 0:
+            axis.axvline(history.best_epoch + 1, color="grey", linestyle="--", label="Best validation epoch")
+        axis.set(xlabel="Epoch", ylabel="Loss", title=model_name + " training history")
+        axis.grid(alpha=0.25)
+        axis.legend(fontsize=8)
+        figure.savefig(directory / (model_name + "_training.png"), dpi=150)
+        plt.close(figure)
+
+    return record
+
+
 def _direct_models(
     train_data: TrajectoryData,
     validation_data: TrajectoryData,
@@ -202,7 +231,8 @@ def _direct_models(
         model = RecurrentPositionRegressor(
             kind, RecurrentModelConfig(input_dim=cell_input_dim, hidden_dim=config.hidden_dim)
         )
-        history = train_direct_model(model, train_data, validation_data, _training_config(config, config.epochs))
+        history = train_direct_model(model, train_data, validation_data, _training_config(config, config.epochs),
+                                     _progress_callback(model_directory / "training_curves", display_name.lower(), False))
         predictions[display_name] = predict_direct(model, test_data, config.device)["positions"]
         parameters[display_name] = count_trainable_parameters(model)
         histories[display_name] = {
@@ -234,7 +264,8 @@ def _full_lnn_ukf(
         innovation_window=8,
     )
     model = LNNUKF(torch.as_tensor(train_data.beacons, dtype=torch.float32), resolved_config)
-    history = train_lnn_ukf(model, train_data, validation_data, _training_config(config, epochs or config.epochs))
+    history = train_lnn_ukf(model, train_data, validation_data, _training_config(config, epochs or config.epochs),
+                            _progress_callback(model_directory / "training_curves", "lnn_ukf", True))
     prediction = predict_lnn_ukf(model, test_data, config.device)
     history_dict: dict[str, list[float] | int] = {
         "train_loss": history.train_loss,

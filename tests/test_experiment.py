@@ -22,6 +22,8 @@ def test_tiny_end_to_end_experiment_writes_auditable_artifacts(tmp_path) -> None
     assert artifacts["metrics"].is_file()
     assert (artifacts["figures"] / "tau_true_displacement_six.png").is_file()
     assert (artifacts["figures"] / "readout_input_spearman_six.png").is_file()
+    assert (tmp_path / "results" / "seed_7" / "models" / "training_curves" / "lnn_ukf_training.png").is_file()
+    assert (tmp_path / "results" / "seed_7" / "models" / "training_curves" / "lnn_ukf_training.csv").is_file()
     assert (artifacts["figures"] / "trajectory_comparison_six.png").is_file()
     assert (tmp_path / "results" / "tau_true_displacement_by_trajectory.csv").is_file()
     assert (tmp_path / "results" / "readout_input_spearman_by_trajectory.csv").is_file()

@@ -8,13 +8,14 @@ plots can be regenerated from saved ``.npz`` results without importing a model.
 from __future__ import annotations
 
 import os
+import tempfile
 from itertools import combinations
 from pathlib import Path
 from typing import Mapping, Sequence
 
 # Managed runners commonly expose a read-only home directory.  Keep Matplotlib's
 # cache out of the checkout while retaining a usable non-interactive backend.
-os.environ.setdefault("MPLCONFIGDIR", "/tmp/lnn_ukf_matplotlib")
+os.environ.setdefault("MPLCONFIGDIR", os.path.join(tempfile.gettempdir(), "lnn_ukf_matplotlib"))
 
 import matplotlib
 
@@ -1170,7 +1171,7 @@ def plot_readout_input_spearman_grid(
         frame = correlations[correlations["trajectory_index"] == trajectory_index].copy()
         frame["row_label"] = [
             f"u{unit} {component[0].upper()}"
-            for unit, component in zip(frame["hidden_unit"], frame["output_component"], strict=True)
+            for unit, component in zip(frame["hidden_unit"], frame["output_component"])
         ]
         labels = [f"u{unit} {component[0].upper()}" for unit, component in row_order]
         matrix = (
@@ -1324,7 +1325,7 @@ def plot_metrics_table(metrics: pd.DataFrame, path: str | Path, title: str = "Tr
     output = _prepare_path(path)
     grouped = metrics.groupby("model", sort=False)[["rmse", "ade", "fde"]].agg(["mean", "sem"])
     figure, axes = plt.subplots(1, 3, figsize=(12, 3.8), constrained_layout=True)
-    for axis, metric in zip(axes, ("rmse", "ade", "fde"), strict=True):
+    for axis, metric in zip(axes, ("rmse", "ade", "fde")):
         means = grouped[(metric, "mean")]
         errors = grouped[(metric, "sem")].fillna(0.0)
         axis.bar(np.arange(len(means)), means, yerr=errors, capsize=3, color="tab:blue", alpha=0.8)
