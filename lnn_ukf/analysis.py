@@ -392,7 +392,7 @@ def readout_heatmap_combination_similarity(correlations: pd.DataFrame) -> pd.Dat
     return pd.DataFrame(rows)
 
 
-def tau_true_displacement_comparison(tau: Array, truth: Array) -> pd.DataFrame:
+def tau_true_displacement_comparison(tau: Array, truth: Array, dt: float = 1.0) -> pd.DataFrame:
     """Align liquid-time-constant norms with true step displacements only.
 
     The displacement is computed exclusively as the first difference of the
@@ -408,6 +408,8 @@ def tau_true_displacement_comparison(tau: Array, truth: Array) -> pd.DataFrame:
     expected_shape = (truth_array.shape[0], truth_array.shape[1] - 1)
     if tau_array.shape[:2] != expected_shape:
         raise ValueError("tau must have one value per true-trajectory transition")
+    if not np.isfinite(dt) or dt <= 0 or not np.isfinite(tau_array).all() or np.any(tau_array <= 0):
+        raise ValueError("dt and tau must be finite and positive")
 
     true_displacement = np.diff(truth_array, axis=1)
     tau_norm = np.linalg.norm(tau_array, axis=-1)
@@ -415,16 +417,24 @@ def tau_true_displacement_comparison(tau: Array, truth: Array) -> pd.DataFrame:
     rows: list[dict[str, float | int]] = []
     for trajectory_index in range(tau_array.shape[0]):
         for time_index in range(tau_array.shape[1]):
-            rows.append(
-                {
+            tau_values = tau_array[trajectory_index, time_index]
+            mixing_values = -np.expm1(-float(dt) / tau_values)
+            row = {
                     "trajectory_index": trajectory_index,
                     "time_index": time_index,
                     "tau_vector_l2": float(tau_norm[trajectory_index, time_index]),
                     "true_displacement_east_m": float(true_displacement[trajectory_index, time_index, 0]),
                     "true_displacement_north_m": float(true_displacement[trajectory_index, time_index, 1]),
                     "true_displacement_l2_m": float(displacement_norm[trajectory_index, time_index]),
+                    "tau_min_seconds": float(tau_values.min()),
+                    "tau_max_seconds": float(tau_values.max()),
+                    "mixing_min": float(mixing_values.min()),
+                    "mixing_max": float(mixing_values.max()),
                 }
-            )
+            for unit, (tau_value, mixing_value) in enumerate(zip(tau_values, mixing_values)):
+                row[f"tau_{unit}_seconds"] = float(tau_value)
+                row[f"mixing_{unit}"] = float(mixing_value)
+            rows.append(row)
     return pd.DataFrame(rows)
 
 

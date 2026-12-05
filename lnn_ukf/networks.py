@@ -8,6 +8,7 @@ interpretability experiments.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import math
 from typing import Literal
 
 import torch
@@ -81,11 +82,15 @@ class LiquidTimeConstantCell(nn.Module):
         hidden_dim: int,
         min_tau: float = 0.05,
         liquid: bool = True,
+        tau_scale_seconds: float = 20.0,
     ) -> None:
         super().__init__()
         self.input_dim = input_dim
         self.hidden_dim = hidden_dim
         self.min_tau = float(min_tau)
+        if not math.isfinite(tau_scale_seconds) or tau_scale_seconds <= 0:
+            raise ValueError("tau_scale_seconds must be finite and positive")
+        self.tau_scale_seconds = float(tau_scale_seconds)
         self.liquid = liquid
         self.input_drive = nn.Linear(input_dim, hidden_dim, bias=False)
         self.hidden_drive = nn.Linear(hidden_dim, hidden_dim, bias=True)
@@ -94,7 +99,7 @@ class LiquidTimeConstantCell(nn.Module):
             nn.Tanh(),
             nn.Linear(hidden_dim, hidden_dim),
         )
-        self.log_fixed_tau = nn.Parameter(torch.full((hidden_dim,), 0.55))
+        self.log_fixed_tau = nn.Parameter(torch.zeros(hidden_dim))
         nn.init.xavier_uniform_(self.input_drive.weight, gain=0.25)
         nn.init.orthogonal_(self.hidden_drive.weight, gain=0.25)
         nn.init.zeros_(self.hidden_drive.bias)
@@ -108,7 +113,7 @@ class LiquidTimeConstantCell(nn.Module):
             raw_tau = self.tau_network(torch.cat([hidden, inputs], dim=-1))
         else:
             raw_tau = self.log_fixed_tau.expand_as(hidden)
-        return F.softplus(raw_tau) + self.min_tau
+        return self.min_tau + self.tau_scale_seconds * F.softplus(raw_tau) / math.log(2.0)
 
     def forward(
         self,
@@ -177,6 +182,7 @@ class RecurrentModelConfig:
     state_dim: int = 2
     hidden_dim: int = 8
     min_tau: float = 0.05
+    tau_scale_seconds: float = 20.0
     liquid: bool = True
     orthogonal_readout: bool = False
     position_scale: float = 50.0
@@ -197,7 +203,8 @@ class RecurrentPositionRegressor(nn.Module):
         self.initial_hidden = nn.Parameter(torch.zeros(config.hidden_dim))
         if kind == "lnn":
             self.cell: nn.Module = LiquidTimeConstantCell(
-                config.input_dim, config.hidden_dim, config.min_tau, liquid=config.liquid
+                config.input_dim, config.hidden_dim, config.min_tau, liquid=config.liquid,
+                tau_scale_seconds=config.tau_scale_seconds,
             )
         elif kind == "lstm":
             self.cell = nn.LSTMCell(config.input_dim, config.hidden_dim)

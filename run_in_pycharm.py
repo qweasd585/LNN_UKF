@@ -8,6 +8,7 @@ AUV_NUMBERS = [1, 2, 3, 4]
 EPOCHS = 100
 ABLATION_EPOCHS = 100
 HIDDEN_DIM = 4
+TAU_SCALE_SECONDS = 20.0  # 单位：秒，与数据 20 秒采样间隔同量级
 LEARNING_RATE = 0.002
 BATCH_SIZE = 1
 THREADS = 2
@@ -31,15 +32,16 @@ def main():
                    check=True, cwd=ROOT)
     for number in AUV_NUMBERS:
         command = [sys.executable, str(ROOT / "run_experiment.py"),
-                   "--data", str(DATASET), "--output", str(ROOT / "results" / "auv_real_temporal" / f"AUV{number}"),
+                   "--data", str(DATASET), "--output", str(ROOT / "results" / "auv_tau20" / f"AUV{number}"),
                    "--temporal-trajectory-index", str(number - 1),
                    "--epochs", str(EPOCHS), "--ablation-epochs", str(ABLATION_EPOCHS),
                    "--train-all-epochs", "--hidden-dim", str(HIDDEN_DIM),
+                   "--tau-scale-seconds", str(TAU_SCALE_SECONDS),
                    "--learning-rate", str(LEARNING_RATE), "--batch-size", str(BATCH_SIZE),
                    "--threads", str(THREADS)]
         if not RUN_ABLATIONS:
             command.append("--no-ablations")
-        print(f"正在处理 AUV{number}，结果目录：results/auv_real_temporal/AUV{number}", flush=True)
+        print(f"正在处理 AUV{number}，结果目录：results/auv_tau20/AUV{number}", flush=True)
         subprocess.run(command, check=True, cwd=ROOT)
 
 

@@ -75,7 +75,7 @@ def test_vector_input_correlation_and_compact_trajectory_grid(tmp_path) -> None:
     true_motion = np.array([[[0.0, 0.0], [0.8, 0.3], [1.2, 1.1], [2.0, 1.0], [2.4, 1.8]]])
     tau_motion = np.array([[[0.5, 0.2], [0.8, 0.1], [0.4, 0.9], [0.7, 0.6]]])
     tau_motion_comparison = tau_true_displacement_comparison(tau_motion, true_motion)
-    assert set(tau_motion_comparison.columns) == {
+    assert set(tau_motion_comparison.columns) >= {
         "trajectory_index",
         "time_index",
         "tau_vector_l2",
@@ -83,6 +83,7 @@ def test_vector_input_correlation_and_compact_trajectory_grid(tmp_path) -> None:
         "true_displacement_north_m",
         "true_displacement_l2_m",
     }
+    np.testing.assert_allclose(tau_motion_comparison["mixing_0"], -np.expm1(-1.0 / tau_motion[0, :, 0]))
     true_motion_image = plot_tau_true_displacement_grid(
         tau_motion_comparison, tmp_path / "tau_true_displacement.png"
     )

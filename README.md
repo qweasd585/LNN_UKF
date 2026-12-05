@@ -15,6 +15,14 @@
 h_{t+1}=h_t+\bigl(1-e^{-\Delta t/\tau_t}\bigr)(\tilde h_t-h_t).
 \]
 
+针对 20 秒采样数据，LNN 使用有物理单位的参数化
+\(\tau_i=\tau_{\min}+s_\tau\operatorname{softplus}(a_i)/\ln 2\)，默认
+\(\tau_{\min}=0.05\) 秒、\(s_\tau=20\) 秒。原始输出为 0 时 \(\tau=20.05\) 秒；
+训练时 \(\tau\) 仍随输入和隐藏状态变化，并非限制在 20 秒。固定 tau 消融也从同一尺度初始化，
+训练后各单元固定值可以不同。`run_in_pycharm.py` 中 `TAU_SCALE_SECONDS` 可以修改，必须为正数。
+这项改动适用于 LNN+UKF 和直接 LNN，不改变 CTRNN/CTGRU。旧版权重的 tau 参数解释不同，
+应重新训练，不能直接当作新尺度的权重使用。
+
 读出层只表达未建模位移残差：
 
 \[
@@ -45,7 +53,7 @@ python -m pip install -r requirements.txt
 python run_in_pycharm.py
 ```
 
-结果位于 `results/auv_real_temporal/AUV1` 至 `AUV4`。每个目录只包含对应 AUV 测试段的预测和图表；图标题显示实际 AUV 编号。文件名中的 `six` 为旧文件名，当前每张图仅显示一条测试轨迹。每个测试集只有一条轨迹，单样本 bootstrap 区间不具统计解释意义。
+新时间尺度结果位于 `results/auv_tau20/AUV1` 至 `AUV4`，与此前 `results/auv_real_temporal` 分开。每个目录只包含对应 AUV 测试段的预测和图表；图标题显示实际 AUV 编号。文件名中的 `six` 为旧文件名，当前每张图仅显示一条测试轨迹。每个测试集只有一条轨迹，单样本 bootstrap 区间不具统计解释意义。
 
 ## 接入 LNN_Lack 数据
 
@@ -120,7 +128,7 @@ np.savez_compressed(
    \[
    \|x^{true}_{t+1}-x^{true}_t\|_2.
    \]
-   真实位移只由真值相邻位置相减得到，不使用声学测距、滤波位置或输入向量。原始东向、北向和模值数据在 `tau_true_displacement_by_trajectory.csv`，双纵轴图为 `tau_true_displacement_six.png`。
+   真实位移只由真值相邻位置相减得到，不使用声学测距、滤波位置或输入向量。原始东向、北向和模值数据在 `tau_true_displacement_by_trajectory.csv`，同表的 `tau_i_seconds` 和 `mixing_i` 列分别记录各单元的时间常数及 \(1-e^{-\Delta t/\tau_i}\)，便于检测更新系数接近 1 的饱和情况。双纵轴图为 `tau_true_displacement_six.png`。
 2. **内部节点到位移的闭合与输入关联**：对每个单元计算 (c_i(t)=A_{:,i}h_i(t))，展示热图并数值检查
    \[
    Ah_t+b=\sum_i c_i(t)+b.

@@ -62,6 +62,7 @@ class ExperimentConfig:
     validation_fraction: float = 0.20
     train_all_epochs: bool = False
     hidden_dim: int = 8
+    tau_scale_seconds: float = 20.0
     epochs: int = 24
     ablation_epochs: int = 14
     batch_size: int = 12
@@ -204,7 +205,8 @@ def _direct_models(
     cell_input_dim = train_data.controls.shape[-1] + train_data.states.shape[-1]
     for kind, display_name in (("lnn", "LNN"), ("lstm", "LSTM"), ("ctgru", "CTGRU"), ("ctrnn", "CTRNN")):
         model = RecurrentPositionRegressor(
-            kind, RecurrentModelConfig(input_dim=cell_input_dim, hidden_dim=config.hidden_dim)
+            kind, RecurrentModelConfig(input_dim=cell_input_dim, hidden_dim=config.hidden_dim,
+                                       tau_scale_seconds=config.tau_scale_seconds)
         )
         history = train_direct_model(model, train_data, validation_data, _training_config(config, config.epochs),
                                      _progress_callback(model_directory / "training_curves", display_name.lower(), False))
@@ -236,6 +238,7 @@ def _full_lnn_ukf(
     resolved_config = model_config or LNNUKFConfig(
         input_dim=input_dim,
         hidden_dim=config.hidden_dim,
+        tau_scale_seconds=config.tau_scale_seconds,
         innovation_window=8,
     )
     model = LNNUKF(torch.as_tensor(train_data.beacons, dtype=torch.float32), resolved_config)
@@ -381,7 +384,7 @@ def _interpretability_outputs(
         }
     )
     tau_true_displacement = tau_true_displacement_comparison(
-        tau[selected_indices], test_data.states[selected_indices]
+        tau[selected_indices], test_data.states[selected_indices], dt=test_data.dt
     )
     tau_true_displacement["trajectory_index"] = tau_true_displacement["trajectory_index"].map(
         dict(enumerate(selected_indices))
@@ -510,6 +513,7 @@ def _run_single_seed(
     base_config = LNNUKFConfig(
         input_dim=train_data.controls.shape[-1] + train_data.states.shape[-1],
         hidden_dim=config.hidden_dim,
+        tau_scale_seconds=config.tau_scale_seconds,
         innovation_window=8,
         orthogonal_readout=True,
     )

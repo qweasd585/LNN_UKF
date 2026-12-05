@@ -114,6 +114,7 @@ class LNNUKFConfig:
     innovation_window: int = 8
     covariance_lstm_hidden_dim: int = 24
     min_tau: float = 0.05
+    tau_scale_seconds: float = 20.0
     liquid: bool = True
     orthogonal_readout: bool = True
     adaptive_process_noise: bool = True
@@ -148,6 +149,7 @@ class LNNUKF(nn.Module):
             self.config.hidden_dim,
             min_tau=self.config.min_tau,
             liquid=self.config.liquid,
+            tau_scale_seconds=self.config.tau_scale_seconds,
         )
         self.readout = SemiOrthogonalReadout(
             self.config.hidden_dim,

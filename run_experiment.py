@@ -29,6 +29,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--epochs", type=int, default=None, help="epochs for each main learned model")
     parser.add_argument("--ablation-epochs", type=int, default=None, help="epochs for each LNN+UKF ablation")
     parser.add_argument("--hidden-dim", type=int, default=None, help="LNN and baseline hidden width")
+    parser.add_argument("--tau-scale-seconds", type=float, default=None, help="LNN characteristic time scale in seconds")
     parser.add_argument("--batch-size", type=int, default=None)
     parser.add_argument("--learning-rate", type=float, default=None)
     parser.add_argument("--device", type=str, default="cpu", help="PyTorch device, such as cpu or cuda")
@@ -50,6 +51,7 @@ def main() -> None:
         ("epochs", "epochs"),
         ("ablation_epochs", "ablation_epochs"),
         ("hidden_dim", "hidden_dim"),
+        ("tau_scale_seconds", "tau_scale_seconds"),
         ("batch_size", "batch_size"),
         ("learning_rate", "learning_rate"),
     ):
