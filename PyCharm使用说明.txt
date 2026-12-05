@@ -1,0 +1,11 @@
+1. 解压压缩包，在 PyCharm 选择 File > Open，打开 LNN_UKF 文件夹。
+2. 在 Settings > Project > Python Interpreter 创建 Python 3.10 或以上的虚拟环境。
+3. 打开 PyCharm 下方 Terminal，执行 python -m pip install -r requirements.txt。
+   如 PyTorch 安装失败，请按 https://pytorch.org/get-started/locally/ 选择适合电脑的安装命令。
+4. data 文件夹已包含四个原始 CSV。打开 run_in_pycharm.py，在顶部按需调整参数。
+5. 右键 run_in_pycharm.py，选择 Run 'run_in_pycharm'。它会转换数据并按顺序训练所选 AUV。
+6. 在 results/AUV1、results/AUV2 等目录查看报告、CSV、figures 和 seed_7/models。
+
+每条轨迹前 60% 训练，中间 20% 验证，后 20% 测试。各段互不重叠，验证和测试各用该段的真值起点初始化；不是全程连续定位。每个网络训练满指定轮数后，恢复验证集最佳轮次的权重。单测试轨迹的置信区间没有统计意义。需要重新运行才能使参数修改生效。
+
+模型内部：lnn_ukf/lnn_ukf.py 的 LNNUKFConfig 设置 min_tau、alpha、beta、kappa 等；lnn_ukf/networks.py 的 LiquidTimeConstantCell 定义液态动力学。lnn_ukf/experiment.py 的 ExperimentConfig 控制 train_fraction 与 validation_fraction；实际创建 LNNUKFConfig 时显式指定的参数需要在那里修改。各模型共享的隐藏单元数可在 run_in_pycharm.py 的 HIDDEN_DIM 修改。
